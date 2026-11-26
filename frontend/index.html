@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sistem Rekomendasi Dosen Pembimbing Tugas Akhir - Departemen Sistem Informasi UNAND</title>
+    <!-- Favicon -->
+    <link rel="icon" type="image/png" href="https://si.fti.unand.ac.id/images/Logo/dsi5.png" />
+    <!-- Fonts: Inter & Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <!-- Google Material Symbols Outlined -->
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet" />
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              "on-error-container": "#93000a",
+              "inverse-on-surface": "#eff1f3",
+              "inverse-primary": "#ffb690",
+              "primary-container": "#f97316",
+              "on-primary-container": "#582200",
+              "surface-container-high": "#e6e8ea",
+              "surface": "#f7f9fb",
+              "on-tertiary": "#ffffff",
+              "error": "#ba1a1a",
+              "surface-container-lowest": "#ffffff",
+              "on-tertiary-container": "#36322c",
+              "on-surface": "#191c1e",
+              "background": "#f7f9fb",
+              "on-error": "#ffffff",
+              "on-secondary-container": "#571a00",
+              "tertiary-fixed-dim": "#ccc5bc",
+              "on-secondary-fixed": "#370e00",
+              "secondary": "#a73a00",
+              "on-surface-variant": "#584237",
+              "secondary-fixed": "#ffdbce",
+              "secondary-fixed-dim": "#ffb599",
+              "error-container": "#ffdad6",
+              "tertiary": "#625e56",
+              "surface-dim": "#d8dadc",
+              "outline-variant": "#e0c0b1",
+              "surface-variant": "#e0e3e5",
+              "on-background": "#191c1e",
+              "outline": "#8c7164",
+              "primary": "#9d4300",
+              "tertiary-container": "#a09a91",
+              "surface-bright": "#f7f9fb",
+              "on-tertiary-fixed": "#1e1b15",
+              "surface-container-low": "#f2f4f6",
+              "on-secondary": "#ffffff",
+              "primary-fixed": "#ffdbca",
+              "on-primary": "#ffffff",
+              "tertiary-fixed": "#e9e1d8",
+              "surface-container": "#eceef0",
+              "surface-tint": "#9d4300",
+              "inverse-surface": "#2d3133",
+              "on-primary-fixed": "#341100",
+              "primary-fixed-dim": "#ffb690",
+              "on-secondary-fixed-variant": "#7f2b00",
+              "surface-container-highest": "#e0e3e5",
+              "secondary-container": "#fd651e",
+              "on-primary-fixed-variant": "#783200",
+              "on-tertiary-fixed-variant": "#4a463f"
+            },
+            borderRadius: {
+              "DEFAULT": "0.25rem",
+              "lg": "0.5rem",
+              "xl": "0.75rem",
+              "full": "9999px"
+            },
+            spacing: {
+              "gutter": "1.5rem",
+              "margin": "2rem",
+              "space-md": "1rem",
+              "space-sm": "0.5rem",
+              "space-lg": "1.5rem",
+              "space-xs": "0.25rem",
+              "space-xl": "2rem"
+            },
+            fontFamily: {
+              "body-lg": ["Inter", "sans-serif"],
+              "label-md": ["Inter", "sans-serif"],
+              "headline-sm": ["Plus Jakarta Sans", "sans-serif"],
+              "title-lg": ["Plus Jakarta Sans", "sans-serif"],
+              "headline-lg-mobile": ["Plus Jakarta Sans", "sans-serif"],
+              "headline-md": ["Plus Jakarta Sans", "sans-serif"],
+              "body-sm": ["Inter", "sans-serif"],
+              "body-md": ["Inter", "sans-serif"],
+              "label-sm": ["Inter", "sans-serif"],
+              "label-lg": ["Inter", "sans-serif"],
+              "title-md": ["Inter", "sans-serif"],
+              "headline-lg": ["Plus Jakarta Sans", "sans-serif"]
+            }
+          }
+        }
+      }
+    </script>
+    <style>
+      .material-symbols-outlined {
+        font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        vertical-align: middle;
+      }
+    </style>
+  </head>
+  <body class="bg-background font-body-md text-body-md text-on-background min-h-screen">
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
