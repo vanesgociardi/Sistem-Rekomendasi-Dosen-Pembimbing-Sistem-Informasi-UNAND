@@ -66,14 +66,9 @@ npm run dev
 
 ## 🚀 Panduan Hosting (Deploy Online)
 
-### Langkah 1: Push Proyek ke GitHub
-```bash
-git add .
-git commit -m "feat: complete fullstack recommendation system with deploy config"
-git branch -M main
-git remote add origin https://github.com/<USERNAME-ANDA>/<NAMA-REPO>.git
-git push -u origin main
-```
+### Langkah 1: Repository GitHub
+Repository sudah aktif dan siap diakses di:
+👉 **[https://github.com/vanesgociardi/Sistem-Rekomendasi-Dosen-Pembimbing-Sistem-Informasi-UNAND](https://github.com/vanesgociardi/Sistem-Rekomendasi-Dosen-Pembimbing-Sistem-Informasi-UNAND)**
 
 ### Langkah 2: Deploy Backend di Render.com
 1. Masuk ke [dashboard.render.com](https://dashboard.render.com).
