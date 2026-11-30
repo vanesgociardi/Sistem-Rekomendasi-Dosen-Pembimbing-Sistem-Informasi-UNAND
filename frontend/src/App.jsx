@@ -82,7 +82,7 @@ export default function App() {
     }
   };
 
-  const MAX_TITLE_LENGTH = 100;
+  const MAX_TITLE_LENGTH = 300;
 
   const handleRecommendSubmit = async (e, customQuery) => {
     if (e) e.preventDefault();
@@ -261,7 +261,7 @@ export default function App() {
                       className={`text-[12px] font-medium transition-colors ${
                         inputTitle.length >= MAX_TITLE_LENGTH
                           ? 'text-red-500 font-semibold'
-                          : inputTitle.length >= MAX_TITLE_LENGTH - 15
+                          : inputTitle.length >= MAX_TITLE_LENGTH - 30
                           ? 'text-amber-600 font-medium'
                           : 'text-on-surface-variant'
                       }`}

@@ -295,14 +295,14 @@ class RecommendationEngine:
                 "recommendations": []
             }
 
-        # --- VALIDASI 3b: Input Melebihi Batas Maksimal (Maksimal 100 Karakter) ---
-        if len(judul_raw) > 100:
+        # --- VALIDASI 3b: Input Melebihi Batas Maksimal (Maksimal 300 Karakter) ---
+        if len(judul_raw) > 300:
             return {
-                "judul": judul_raw[:100] + "...",
+                "judul": judul_raw[:300] + "...",
                 "is_valid": False,
                 "error_type": "TOO_LONG",
                 "message": "Draf judul tugas akhir melebihi batas maksimal.",
-                "detail": f"Panjang judul saat ini: {len(judul_raw)} karakter. Batas maksimal yang diizinkan adalah 100 karakter.",
+                "detail": f"Panjang judul saat ini: {len(judul_raw)} karakter. Batas maksimal yang diizinkan adalah 300 karakter.",
                 "suggestion": "Persingkat draf judul Anda agar lebih padat, ringkas, dan fokus pada topik inti penelitian.",
                 "norm": 0.0,
                 "max_score": 0.0,
