@@ -131,9 +131,22 @@ class RecommendationEngine:
         generic_academic_words = {
             "analisis", "penerapan", "pengaruh", "studi", "evaluasi", "perancangan", "pembuatan",
             "pengujian", "penelitian", "penggunaan", "komparasi", "hubungan", "tingkat", "faktor",
-            "pada", "terhadap", "dalam", "berbasis", "menggunakan", "kasus"
+            "pada", "terhadap", "dalam", "berbasis", "menggunakan", "kasus", "tata", "kelola",
+            "belajar", "ajar", "dasar", "cara", "bahasa", "indonesia", "baik", "benar", "metode"
         }
         self.it_domain_anchors = {w for w in anchors if w not in generic_academic_words}
+
+        # Frasa multi-kata spesifik domain Sistem Informasi
+        self.it_domain_phrases = [
+            "tata kelola", "tata kelola ti", "proses bisnis", "rekayasa perangkat lunak",
+            "sistem informasi", "teknologi informasi", "sistem pakar", "sistem pendukung keputusan",
+            "decision support", "business intelligence", "data mining", "machine learning",
+            "deep learning", "artificial intelligence", "neural network", "forward chaining",
+            "backward chaining", "text mining", "computer vision", "user interface", "user experience",
+            "usability testing", "e-commerce", "e-business", "e-government", "e-learning",
+            "smart city", "smart tourism", "internet of things", "web gis", "spatial information",
+            "bahasa alami", "pemrosesan bahasa", "natural language"
+        ]
 
     def stem_word(self, word: str) -> str:
         """Stem kata dengan lookup di cache terlebih dahulu."""
@@ -193,13 +206,21 @@ class RecommendationEngine:
         return False, ""
 
     def check_domain_anchors(self, text: str) -> list[str]:
-        """Mengecek keberadaan kata kunci jangkar domain Sistem Informasi / IT."""
-        words = re.sub(r'[^a-z0-9]+', ' ', text.lower()).split()
+        """Mengecek keberadaan frasa atau kata kunci jangkar domain Sistem Informasi / IT."""
+        t_low = text.lower()
         matched = []
+
+        # 1. Cek frasa domain multi-kata terlebih dahulu
+        for phrase in getattr(self, 'it_domain_phrases', []):
+            if phrase in t_low:
+                matched.append(phrase)
+
+        # 2. Cek istilah tunggal IT
+        words = re.sub(r'[^a-z0-9]+', ' ', t_low).split()
         for w in words:
-            # Cek kata asli atau hasil stem
             if w in self.it_domain_anchors or self.stem_word(w) in self.it_domain_anchors:
                 matched.append(w)
+
         return list(dict.fromkeys(matched))
 
     def recommend(self, judul: str, top: int = 3) -> dict:
@@ -326,20 +347,25 @@ class RecommendationEngine:
         it_anchors = self.check_domain_anchors(judul_raw)
         has_it_anchor = len(it_anchors) > 0
 
-        # Judul dikategorikan Di Luar Cakupan (Out-of-Scope) jika:
-        # a) Tidak memiliki satu pun istilah jangkar IT/SI dan nilai norm LSA di bawah batas cakupan (0.2218).
-        # b) Atau norm LSA sangat rendah (< 0.10), menandakan proyeksi semantik hampir nihil.
-        # c) Atau skor kecocokan tertinggi seluruh dosen sangat kecil (< 0.18 / 18%).
-        is_out_of_scope = (not has_it_anchor and norm < self.batas_cakupan) or (norm < 0.10) or (max_score < 0.18)
+        # Wajib memiliki konteks IT/SI: jika tidak ada kata kunci atau frasa IT sama sekali -> OUT_OF_SCOPE!
+        # Jika ada kata kunci IT, tetapi skor kecocokan tertinggi di bawah 0.20 atau norm di bawah 0.10 -> OUT_OF_SCOPE!
+        is_out_of_scope = (not has_it_anchor) or (norm < 0.10) or (max_score < 0.20)
 
         if is_out_of_scope:
+            if not has_it_anchor:
+                detail = "Judul tidak memuat fokus keilmuan Sistem Informasi atau Teknologi (seperti perangkat lunak, sistem informasi, data/AI, SPK, GIS, tata kelola TI, dsb). Topik terdeteksi sebagai bidang umum/non-teknologi (misalnya bahasa/sastra, pendidikan umum, pertanian murni, atau kedokteran klinis)."
+                suggestion = "Silakan tambahkan aspek Sistem Informasi atau Teknologi pada ide Anda (contoh: 'Pengembangan Media Pembelajaran Interaktif Bahasa Indonesia Berbasis Web' atau 'Penerapan Natural Language Processing untuk Analisis Teks')."
+            else:
+                detail = "Meskipun memuat istilah teknis, keterkaitan topik dengan riwayat penelitian dosen Sistem Informasi UNAND masih di bawah ambang batas minimal kecocokan."
+                suggestion = "Coba perjelas metode komputasi, algoritma, atau lingkup sistem informasi yang ingin diteliti."
+
             return {
                 "judul": judul_raw,
                 "is_valid": False,
                 "error_type": "OUT_OF_SCOPE",
                 "message": "Topik judul berada di luar cakupan keilmuan Departemen Sistem Informasi.",
-                "detail": "Judul terdeteksi berfokus pada topik di luar Sistem Informasi (misalnya pertanian/biologi murni, kedokteran klinis, atau hukum) tanpa keterkaitan aspek teknologi atau sistem informasi.",
-                "suggestion": "Silakan tambahkan aspek Sistem Informasi atau Teknologi pada ide Anda (misal: Rancang Bangun Sistem Informasi, Klasifikasi Citra / Data Mining, Sistem Pendukung Keputusan (SPK), atau Audit Tata Kelola TI).",
+                "detail": detail,
+                "suggestion": suggestion,
                 "norm": round(norm, 4),
                 "max_score": round(max_score, 3),
                 "batas_cakupan": round(self.batas_cakupan, 4),
