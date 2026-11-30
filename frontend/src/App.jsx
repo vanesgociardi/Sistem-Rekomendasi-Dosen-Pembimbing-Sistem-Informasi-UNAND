@@ -82,11 +82,18 @@ export default function App() {
     }
   };
 
+  const MAX_TITLE_LENGTH = 300;
+
   const handleRecommendSubmit = async (e, customQuery) => {
     if (e) e.preventDefault();
     const query = (typeof customQuery === 'string' ? customQuery : inputTitle).trim();
     if (!query) {
       setError('Silakan masukkan draf judul tugas akhir terlebih dahulu.');
+      return;
+    }
+
+    if (query.length > MAX_TITLE_LENGTH) {
+      setError(`Draf judul melebihi batas maksimal ${MAX_TITLE_LENGTH} karakter.`);
       return;
     }
 
@@ -250,13 +257,22 @@ export default function App() {
                     <label htmlFor="judul-ta" className="font-title-md text-sm font-semibold text-on-surface">
                       Judul Tugas Akhir
                     </label>
-                    <span className="text-[12px] text-on-surface-variant">
-                      {inputTitle.length} karakter
+                    <span
+                      className={`text-[12px] font-medium transition-colors ${
+                        inputTitle.length >= MAX_TITLE_LENGTH
+                          ? 'text-red-500 font-semibold'
+                          : inputTitle.length >= MAX_TITLE_LENGTH - 30
+                          ? 'text-amber-600 font-medium'
+                          : 'text-on-surface-variant'
+                      }`}
+                    >
+                      {inputTitle.length} / {MAX_TITLE_LENGTH} karakter
                     </span>
                   </div>
                   <textarea
                     id="judul-ta"
                     rows={4}
+                    maxLength={MAX_TITLE_LENGTH}
                     value={inputTitle}
                     onChange={(e) => setInputTitle(e.target.value)}
                     placeholder="Contoh: Penerapan Algoritma K-Means untuk Segmentasi Data Pelanggan pada E-Commerce..."
@@ -332,6 +348,8 @@ export default function App() {
                           <span className="material-symbols-outlined text-[28px]">
                             {result.error_type === 'TOO_SHORT'
                               ? 'short_text'
+                              : result.error_type === 'TOO_LONG'
+                              ? 'text_snippet'
                               : result.error_type === 'GIBBERISH'
                               ? 'spellcheck'
                               : result.error_type === 'TOO_GENERIC'
@@ -349,6 +367,8 @@ export default function App() {
                                 ? 'Topik Di Luar Cakupan SI'
                                 : result.error_type === 'TOO_SHORT'
                                 ? 'Input Terlalu Pendek'
+                                : result.error_type === 'TOO_LONG'
+                                ? 'Input Melebihi Batas'
                                 : result.error_type === 'GIBBERISH'
                                 ? 'Teks Acak Terdeteksi'
                                 : result.error_type === 'TOO_GENERIC'
