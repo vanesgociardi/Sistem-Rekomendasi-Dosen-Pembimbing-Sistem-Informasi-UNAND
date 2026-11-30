@@ -131,42 +131,18 @@ export default function App() {
     {
       label: 'Business Intelligence & Power BI',
       title: 'Penerapan Business Intelligence untuk Visualisasi Data Penjualan Menggunakan Power BI',
-      isTest: false,
     },
     {
       label: 'Sistem Informasi Geografis (GIS)',
       title: 'Sistem Informasi Geografis Pemetaan Objek Wisata Berbasis Web',
-      isTest: false,
     },
     {
       label: 'Data Mining (K-Means)',
       title: 'Penerapan Data Mining Menggunakan Algoritma K-Means untuk Segmentasi Pelanggan',
-      isTest: false,
     },
     {
       label: 'Sistem Pendukung Keputusan (SPK)',
       title: 'Sistem Pendukung Keputusan Penerima Beasiswa dengan Metode TOPSIS',
-      isTest: false,
-    },
-    {
-      label: 'Uji Non-SI (Pertanian Murni)',
-      title: 'Pengaruh Pupuk Kandang terhadap Pertumbuhan Tanaman Cabai',
-      isTest: true,
-    },
-    {
-      label: 'Uji Non-SI (Kedokteran Murni)',
-      title: 'Pemberian Antibiotik Amoksisilin pada Pasien Infeksi Saluran Pernapasan',
-      isTest: true,
-    },
-    {
-      label: 'Uji Teks Acak (Gibberish)',
-      title: 'asdfghjkl zxcvbnm qwertyuiop',
-      isTest: true,
-    },
-    {
-      label: 'Uji Input Terlalu Pendek',
-      title: 'tes skripsi',
-      isTest: true,
     },
   ];
 
@@ -291,7 +267,7 @@ export default function App() {
                 {/* Quick Sample Chips */}
                 <div>
                   <div className="text-[12px] font-medium text-on-surface-variant mb-2">
-                    Coba contoh judul atau uji validasi sistem:
+                    Coba contoh judul:
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {sampleTitles.map((s, idx) => (
@@ -302,13 +278,8 @@ export default function App() {
                           setInputTitle(s.title);
                           setError(null);
                         }}
-                        className={`text-[12px] px-2.5 py-1 rounded-lg transition-colors text-left flex items-center gap-1.5 ${
-                          s.isTest
-                            ? 'bg-[#FEF3C7]/70 hover:bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D]/70'
-                            : 'bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary'
-                        }`}
+                        className="text-[12px] px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors text-left"
                       >
-                        {s.isTest && <span className="material-symbols-outlined text-[13px]">tune</span>}
                         {s.label}
                       </button>
                     ))}
