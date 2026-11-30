@@ -174,10 +174,12 @@ class RecommendationEngine:
     def is_gibberish(self, text: str) -> tuple[bool, str]:
         """
         Mendeteksi teks acak / iseng / gibberish:
-        1. Pengulangan karakter identik (> 4 kali berurutan, misal 'aaaaa').
+        1. Pengulangan karakter identik berurutan (>= 3 karakter, misal 'aaaa', 'lll').
         2. Kata dengan konsonan berurutan tak wajar (>= 5 konsonan berturut-turut, misal 'asdfgh', 'zxcvbnm').
-        3. Kata panjang (>= 5 huruf) tanpa satu pun huruf vokal (a, e, i, o, u).
-        4. Teks tanpa kata alfabet bermakna (angka atau simbol murni).
+        3. Kata panjang (>= 4 huruf) tanpa satu pun huruf vokal (a, e, i, o, u).
+        4. Rasio variasi huruf terlalu rendah pada kata panjang (misal 'balallala', 'blablabla', 'lalalala').
+        5. Pola suku kata berulang (misal 'wkwkwk', 'hahaha', 'blablabla').
+        6. Teks tanpa kata alfabet bermakna (angka atau simbol murni).
         """
         raw = text.strip().lower()
         alpha_clean = re.sub(r'[^a-z\s]+', ' ', raw).strip()
@@ -186,22 +188,29 @@ class RecommendationEngine:
         if not words:
             return True, "Input hanya memuat angka atau simbol tanpa teks bermakna."
 
-        # Cek pengulangan karakter tak wajar
-        if re.search(r'(.)\1{4,}', raw):
+        # Cek pengulangan karakter identik tak wajar di seluruh teks
+        if re.search(r'(.)\1{3,}', raw):
             return True, "Terdeteksi pengulangan karakter yang tidak wajar."
 
-        gibberish_count = 0
+        # Cek pola per kata
         for w in words:
-            if len(w) >= 5:
+            if len(w) >= 4:
                 # 5 konsonan berturut-turut
                 if re.search(r'[bcdfghjklmnpqrstvwxyz]{5,}', w):
-                    gibberish_count += 1
-                # Kata panjang tanpa huruf vokal
-                elif not re.search(r'[aeiou]', w):
-                    gibberish_count += 1
-
-        if gibberish_count > 0 and gibberish_count >= len(words) / 2:
-            return True, "Input terdeteksi sebagai susunan kata acak atau tidak bermakna."
+                    return True, f"Kata '{w}' memuat konsonan beruntun yang tidak wajar."
+                # Tanpa vokal sama sekali
+                if not re.search(r'[aeiou]', w):
+                    return True, f"Kata '{w}' tidak memiliki huruf vokal yang valid."
+                # Karakter identik berurutan 3+ kali
+                if re.search(r'(.)\1{2,}', w):
+                    return True, f"Kata '{w}' memuat karakter berulang tak wajar."
+                # Rasio variasi karakter rendah pada kata panjang (misal 'balallala', 'lalalala')
+                unique_ratio = len(set(w)) / len(w)
+                if len(w) >= 6 and unique_ratio <= 0.40:
+                    return True, f"Kata '{w}' terdeteksi sebagai teks acak atau iseng."
+                # Pengulangan suku kata (misal 'wkwkwk', 'hahaha', 'blablabla', 'lalala')
+                if re.search(r'([a-z]{2,4})\1{2,}', w):
+                    return True, f"Kata '{w}' terdeteksi memiliki pengulangan suku kata tidak wajar."
 
         return False, ""
 
@@ -316,6 +325,29 @@ class RecommendationEngine:
                 "message": "Kata kunci dalam judul tidak dikenali dalam data penelitian Sistem Informasi.",
                 "detail": "Tidak ada satu pun kata pada judul yang cocok dengan korpus publikasi dan keahlian dosen SI UNAND.",
                 "suggestion": "Pastikan istilah yang digunakan berkaitan dengan rumpun keilmuan Informatika / Sistem Informasi.",
+                "norm": 0.0,
+                "max_score": 0.0,
+                "batas_cakupan": round(self.batas_cakupan, 4),
+                "recommendations": []
+            }
+
+        # --- VALIDASI 5b: Spesifisitas Topik Penelitian ---
+        # Mencegah judul yang hanya memuat nama jurusan ("sistem informasi") atau kata umum tanpa topik/metode/objek spesifik
+        generic_discipline_words = {
+            "sistem", "informasi", "ti", "si", "skripsi", "tugas", "akhir",
+            "studi", "kasus", "penelitian", "judul", "tentang", "mengenai", "saya"
+        }
+        specific_tokens = [w for w in q_tokens if w not in generic_discipline_words]
+        recognized_specific = [w for w in specific_tokens if w in vocab]
+
+        if len(recognized_specific) == 0:
+            return {
+                "judul": judul_raw,
+                "is_valid": False,
+                "error_type": "TOO_GENERIC",
+                "message": "Draf judul terlalu umum atau belum memuat topik penelitian spesifik.",
+                "detail": "Kata 'sistem informasi' hanya menyatakan nama rumpun jurusan/bidang. Belum ditemukan topik spesifik, metode komputasi, atau objek masalah yang ingin diteliti.",
+                "suggestion": "Lengkapi judul Anda dengan menyertakan topik atau objek spesifik (contoh: 'Sistem Informasi Manajemen Penggajian Karyawan', 'Sistem Informasi Geografis Pemetaan Objek Wisata', atau 'Sistem Informasi Manajemen Aset').",
                 "norm": 0.0,
                 "max_score": 0.0,
                 "batas_cakupan": round(self.batas_cakupan, 4),

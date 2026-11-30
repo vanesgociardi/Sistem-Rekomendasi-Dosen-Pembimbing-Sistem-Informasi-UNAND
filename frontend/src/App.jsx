@@ -363,6 +363,8 @@ export default function App() {
                               ? 'short_text'
                               : result.error_type === 'GIBBERISH'
                               ? 'spellcheck'
+                              : result.error_type === 'TOO_GENERIC'
+                              ? 'manage_search'
                               : result.error_type === 'NO_CONTENT_WORDS'
                               ? 'text_fields'
                               : 'domain_disabled'}
@@ -378,6 +380,8 @@ export default function App() {
                                 ? 'Input Terlalu Pendek'
                                 : result.error_type === 'GIBBERISH'
                                 ? 'Teks Acak Terdeteksi'
+                                : result.error_type === 'TOO_GENERIC'
+                                ? 'Judul Terlalu Umum'
                                 : 'Input Tidak Memenuhi Kriteria'}
                             </span>
                           </div>
