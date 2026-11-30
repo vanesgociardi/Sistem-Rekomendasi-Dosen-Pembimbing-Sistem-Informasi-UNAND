@@ -384,20 +384,13 @@ class RecommendationEngine:
         is_out_of_scope = (not has_it_anchor) or (norm < 0.10) or (max_score < 0.20)
 
         if is_out_of_scope:
-            if not has_it_anchor:
-                detail = "Judul tidak memuat fokus keilmuan Sistem Informasi atau Teknologi (seperti perangkat lunak, sistem informasi, data/AI, SPK, GIS, tata kelola TI, dsb). Topik terdeteksi sebagai bidang umum/non-teknologi (misalnya bahasa/sastra, pendidikan umum, pertanian murni, atau kedokteran klinis)."
-                suggestion = "Silakan tambahkan aspek Sistem Informasi atau Teknologi pada ide Anda (contoh: 'Pengembangan Media Pembelajaran Interaktif Bahasa Indonesia Berbasis Web' atau 'Penerapan Natural Language Processing untuk Analisis Teks')."
-            else:
-                detail = "Meskipun memuat istilah teknis, keterkaitan topik dengan riwayat penelitian dosen Sistem Informasi UNAND masih di bawah ambang batas minimal kecocokan."
-                suggestion = "Coba perjelas metode komputasi, algoritma, atau lingkup sistem informasi yang ingin diteliti."
-
             return {
                 "judul": judul_raw,
                 "is_valid": False,
                 "error_type": "OUT_OF_SCOPE",
-                "message": "Topik judul berada di luar cakupan keilmuan Departemen Sistem Informasi.",
-                "detail": detail,
-                "suggestion": suggestion,
+                "message": "Topik Di Luar Cakupan Sistem Informasi",
+                "detail": "Judul tidak memuat fokus keilmuan Sistem Informasi atau Teknologi.",
+                "suggestion": "Silakan tambahkan aspek Sistem Informasi atau Teknologi pada ide Anda (contoh: 'Pengembangan Media Pembelajaran Interaktif Bahasa Indonesia Berbasis Web' atau 'Penerapan Natural Language Processing untuk Analisis Teks').",
                 "norm": round(norm, 4),
                 "max_score": round(max_score, 3),
                 "batas_cakupan": round(self.batas_cakupan, 4),
