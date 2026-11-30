@@ -82,10 +82,11 @@ export default function App() {
     }
   };
 
-  const handleRecommendSubmit = async (e) => {
+  const handleRecommendSubmit = async (e, customQuery) => {
     if (e) e.preventDefault();
-    if (!inputTitle.trim()) {
-      setError('Silakan masukkan judul tugas akhir terlebih dahulu.');
+    const query = (typeof customQuery === 'string' ? customQuery : inputTitle).trim();
+    if (!query) {
+      setError('Silakan masukkan draf judul tugas akhir terlebih dahulu.');
       return;
     }
 
@@ -100,7 +101,7 @@ export default function App() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          judul: inputTitle.trim(),
+          judul: query,
           top: 3,
         }),
       });
@@ -130,22 +131,42 @@ export default function App() {
     {
       label: 'Business Intelligence & Power BI',
       title: 'Penerapan Business Intelligence untuk Visualisasi Data Penjualan Menggunakan Power BI',
+      isTest: false,
     },
     {
       label: 'Sistem Informasi Geografis (GIS)',
       title: 'Sistem Informasi Geografis Pemetaan Objek Wisata Berbasis Web',
+      isTest: false,
     },
     {
-      label: 'Data Mining & Analisis Data',
+      label: 'Data Mining (K-Means)',
       title: 'Penerapan Data Mining Menggunakan Algoritma K-Means untuk Segmentasi Pelanggan',
+      isTest: false,
     },
     {
       label: 'Sistem Pendukung Keputusan (SPK)',
       title: 'Sistem Pendukung Keputusan Penerima Beasiswa dengan Metode TOPSIS',
+      isTest: false,
     },
     {
-      label: 'Contoh Peringatan Manual',
+      label: 'Uji Non-SI (Pertanian Murni)',
       title: 'Pengaruh Pupuk Kandang terhadap Pertumbuhan Tanaman Cabai',
+      isTest: true,
+    },
+    {
+      label: 'Uji Non-SI (Kedokteran Murni)',
+      title: 'Pemberian Antibiotik Amoksisilin pada Pasien Infeksi Saluran Pernapasan',
+      isTest: true,
+    },
+    {
+      label: 'Uji Teks Acak (Gibberish)',
+      title: 'asdfghjkl zxcvbnm qwertyuiop',
+      isTest: true,
+    },
+    {
+      label: 'Uji Input Terlalu Pendek',
+      title: 'tes skripsi',
+      isTest: true,
     },
   ];
 
@@ -270,7 +291,7 @@ export default function App() {
                 {/* Quick Sample Chips */}
                 <div>
                   <div className="text-[12px] font-medium text-on-surface-variant mb-2">
-                    Coba contoh judul:
+                    Coba contoh judul atau uji validasi sistem:
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {sampleTitles.map((s, idx) => (
@@ -281,8 +302,13 @@ export default function App() {
                           setInputTitle(s.title);
                           setError(null);
                         }}
-                        className="text-[12px] px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors text-left"
+                        className={`text-[12px] px-2.5 py-1 rounded-lg transition-colors text-left flex items-center gap-1.5 ${
+                          s.isTest
+                            ? 'bg-[#FEF3C7]/70 hover:bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D]/70'
+                            : 'bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary'
+                        }`}
                       >
+                        {s.isTest && <span className="material-symbols-outlined text-[13px]">tune</span>}
                         {s.label}
                       </button>
                     ))}
@@ -325,125 +351,226 @@ export default function App() {
             {/* Results Section */}
             {result && (
               <div ref={resultsRef} className="space-y-6 animate-fade-in">
-                {/* Out-of-Scope Warning Banner (Bebas dari kata teknis model) */}
-                {result.is_out_of_scope && (
-                  <div className="flex items-start gap-3.5 p-4 rounded-xl bg-[#FFF7ED] border border-[#FDBA74] text-[#C2410C] shadow-sm">
-                    <span className="material-symbols-outlined text-[26px] text-[#EA580C] shrink-0 mt-0.5">
-                      warning
-                    </span>
-                    <div>
-                      <h4 className="font-semibold text-[15px] mb-0.5">Peringatan Cakupan Topik</h4>
-                      <p className="text-[14px] leading-relaxed">
-                        Catatan: Kata pada judul ini jarang muncul dalam data penelitian dosen Sistem Informasi.
-                        Hasil rekomendasi tetap ditampilkan, namun disarankan untuk dicek atau dikonsultasikan secara manual.
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {/* Section Header */}
-                <div className="pb-2 border-b border-outline-variant">
-                  <h2 className="font-title-lg text-title-lg font-bold text-on-surface">
-                    Top 3 Rekomendasi Dosen Pembimbing
-                  </h2>
-                  <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
-                    Dosen dengan tingkat kecocokan tertinggi berdasarkan riwayat publikasi dan bimbingan tugas akhir.
-                  </p>
-                </div>
-
-                {/* Cards Grid */}
-                <div className="space-y-4">
-                  {result.recommendations && result.recommendations.length > 0 ? (
-                    result.recommendations.map((rec) => {
-                      // Hitung persentase kecocokan (0 - 100%)
-                      const matchPercent = Math.min(100, Math.max(0, Math.round(rec.cosine_score * 100)));
-
-                      return (
-                        <article
-                          key={rec.peringkat}
-                          className="bg-surface-container-lowest rounded-2xl shadow-sm hover:shadow-md transition-shadow border border-outline-variant/60 p-6 relative overflow-hidden"
-                        >
-                          {/* Top Bar Indicators */}
-                          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                            <div className="flex items-center gap-2">
-                              <span
-                                className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-label-md text-label-md font-semibold ${
-                                  rec.peringkat === 1
-                                    ? 'bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D]'
-                                    : rec.peringkat === 2
-                                    ? 'bg-surface-container-high text-on-surface'
-                                    : 'bg-surface-container text-on-surface-variant'
-                                }`}
-                              >
-                                <span className="material-symbols-outlined text-[16px]">
-                                  {rec.peringkat === 1 ? 'workspace_premium' : 'military_tech'}
-                                </span>
-                                Rekomendasi #{rec.peringkat}
-                              </span>
-                            </div>
-
-                            {/* Skor Kecocokan dalam Bentuk Persen */}
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-fixed/40 text-on-surface font-label-md text-label-md border border-primary-container/20">
-                              <span className="material-symbols-outlined text-[16px] text-primary">
-                                check_circle
-                              </span>
-                              Kecocokan: <strong className="font-bold text-primary">{matchPercent}%</strong>
+                {!result.is_valid ? (
+                  /* ================= KARTU HASIL VALIDASI GAGAL / OUT OF SCOPE ================= */
+                  <div className="bg-surface-container-lowest rounded-2xl shadow-sm border border-amber-300 overflow-hidden animate-fade-in">
+                    {/* Header Peringatan Validasi */}
+                    <div className="bg-[#FFF7ED] p-6 sm:p-7 border-b border-amber-200">
+                      <div className="flex items-start gap-4">
+                        <div className="w-12 h-12 rounded-xl bg-[#FFEDD5] text-[#EA580C] flex items-center justify-center shrink-0 shadow-xs">
+                          <span className="material-symbols-outlined text-[28px]">
+                            {result.error_type === 'TOO_SHORT'
+                              ? 'short_text'
+                              : result.error_type === 'GIBBERISH'
+                              ? 'spellcheck'
+                              : result.error_type === 'NO_CONTENT_WORDS'
+                              ? 'text_fields'
+                              : 'domain_disabled'}
+                          </span>
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#FFEDD5] text-[#9A3412] text-xs font-semibold mb-2">
+                            <span className="material-symbols-outlined text-[14px]">warning</span>
+                            <span>
+                              {result.error_type === 'OUT_OF_SCOPE'
+                                ? 'Topik Di Luar Cakupan SI'
+                                : result.error_type === 'TOO_SHORT'
+                                ? 'Input Terlalu Pendek'
+                                : result.error_type === 'GIBBERISH'
+                                ? 'Teks Acak Terdeteksi'
+                                : 'Input Tidak Memenuhi Kriteria'}
                             </span>
                           </div>
+                          <h3 className="font-title-lg text-title-lg font-bold text-[#9A3412] mb-1.5 leading-snug">
+                            {result.message}
+                          </h3>
+                          <p className="text-[#C2410C] text-[14px] leading-relaxed">
+                            {result.detail}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
 
-                          {/* Lecturer Profile Info */}
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
-                            <div className="flex items-center gap-4 min-w-0">
-                              <LecturerAvatar src={rec.foto_url} name={rec.nama_dosen} size="w-16 h-16" />
-                              <div className="min-w-0">
-                                <h3 className="font-title-lg text-title-lg font-bold text-on-surface truncate">
-                                  {rec.nama_dosen}
-                                </h3>
-                                <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                                  <span className="inline-block px-2.5 py-0.5 rounded-md bg-surface-container text-on-surface-variant text-[12px] font-medium">
-                                    {rec.bidang_konsentrasi}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* External Academic Links: Hanya Google Scholar */}
-                            <div className="flex items-center gap-2 shrink-0">
-                              {rec.scholar_url && (
-                                <a
-                                  href={rec.scholar_url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface text-xs font-semibold transition-colors border border-outline-variant/40"
-                                >
-                                  <span className="material-symbols-outlined text-[16px] text-primary">
-                                    school
-                                  </span>
-                                  <span>Google Scholar</span>
-                                </a>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Most Similar Document Card */}
-                          <div className="bg-[#FFF7ED]/70 rounded-xl p-4 border border-[#FDBA74]/30">
-                            <div className="font-label-sm text-[11px] uppercase tracking-wider text-secondary font-bold mb-1 flex items-center gap-1">
-                              <span className="material-symbols-outlined text-[14px]">format_quote</span>
-                              Dokumen / Publikasi Paling Mirip:
-                            </div>
-                            <p className="font-body-md text-sm text-on-surface leading-snug italic">
-                              "{rec.dokumen_paling_mirip}"
+                    {/* Panduan & Saran Perbaikan */}
+                    <div className="p-6 sm:p-7 bg-surface space-y-5">
+                      <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/60">
+                        <div className="flex items-start gap-3">
+                          <span className="material-symbols-outlined text-[22px] text-primary shrink-0 mt-0.5">
+                            lightbulb
+                          </span>
+                          <div>
+                            <h4 className="font-semibold text-sm text-on-surface mb-1">
+                              Saran Perbaikan Judul:
+                            </h4>
+                            <p className="text-sm text-on-surface-variant leading-relaxed">
+                              {result.suggestion}
                             </p>
                           </div>
-                        </article>
-                      );
-                    })
-                  ) : (
-                    <div className="text-center py-8 bg-surface-container-lowest rounded-xl">
-                      <p className="text-on-surface-variant">Tidak ada rekomendasi yang ditemukan.</p>
+                        </div>
+                      </div>
+
+                      {/* Tombol Contoh Judul Relevan yang Bisa Langsung Dicoba */}
+                      <div>
+                        <div className="text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-2.5">
+                          Atau klik salah satu contoh draf judul relevan di bawah ini:
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {[
+                            {
+                              label: 'Business Intelligence & Power BI',
+                              title: 'Penerapan Business Intelligence untuk Visualisasi Data Penjualan Menggunakan Power BI',
+                            },
+                            {
+                              label: 'Sistem Informasi Geografis (GIS)',
+                              title: 'Sistem Informasi Geografis Pemetaan Objek Wisata Berbasis Web',
+                            },
+                            {
+                              label: 'Data Mining & Analisis Pelanggan',
+                              title: 'Penerapan Data Mining Menggunakan Algoritma K-Means untuk Segmentasi Pelanggan',
+                            },
+                            {
+                              label: 'Sistem Pendukung Keputusan (SPK)',
+                              title: 'Sistem Pendukung Keputusan Penerima Beasiswa dengan Metode TOPSIS',
+                            },
+                          ].map((item, idx) => (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => {
+                                setInputTitle(item.title);
+                                setError(null);
+                                handleRecommendSubmit(null, item.title);
+                              }}
+                              className="text-left p-3 rounded-xl bg-surface-container hover:bg-primary-fixed hover:text-primary transition-all border border-outline-variant/50 group"
+                            >
+                              <div className="text-xs font-semibold text-primary mb-1 flex items-center justify-between">
+                                <span>{item.label}</span>
+                                <span className="material-symbols-outlined text-[16px] group-hover:translate-x-0.5 transition-transform">
+                                  arrow_forward
+                                </span>
+                              </div>
+                              <div className="text-[12px] text-on-surface-variant line-clamp-1">
+                                {item.title}
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     </div>
-                  )}
-                </div>
+                  </div>
+                ) : (
+                  /* ================= KARTU REKOMENDASI VALID (TOP 3 DOSEN) ================= */
+                  <>
+                    <div className="pb-2 border-b border-outline-variant flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h2 className="font-title-lg text-title-lg font-bold text-on-surface">
+                          Top 3 Rekomendasi Dosen Pembimbing
+                        </h2>
+                        <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+                          Dosen dengan tingkat kecocokan tertinggi berdasarkan riwayat publikasi dan bimbingan tugas akhir.
+                        </p>
+                      </div>
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-medium self-start sm:self-auto">
+                        <span className="material-symbols-outlined text-[16px] text-emerald-600">verified</span>
+                        Topik Valid Sistem Informasi
+                      </span>
+                    </div>
+
+                    {/* Cards Grid */}
+                    <div className="space-y-4">
+                      {result.recommendations && result.recommendations.length > 0 ? (
+                        result.recommendations.map((rec) => {
+                          // Hitung persentase kecocokan (0 - 100%)
+                          const matchPercent = Math.min(100, Math.max(0, Math.round(rec.cosine_score * 100)));
+
+                          return (
+                            <article
+                              key={rec.peringkat}
+                              className="bg-surface-container-lowest rounded-2xl shadow-sm hover:shadow-md transition-shadow border border-outline-variant/60 p-6 relative overflow-hidden"
+                            >
+                              {/* Top Bar Indicators */}
+                              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-label-md text-label-md font-semibold ${
+                                      rec.peringkat === 1
+                                        ? 'bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D]'
+                                        : rec.peringkat === 2
+                                        ? 'bg-surface-container-high text-on-surface'
+                                        : 'bg-surface-container text-on-surface-variant'
+                                    }`}
+                                  >
+                                    <span className="material-symbols-outlined text-[16px]">
+                                      {rec.peringkat === 1 ? 'workspace_premium' : 'military_tech'}
+                                    </span>
+                                    Rekomendasi #{rec.peringkat}
+                                  </span>
+                                </div>
+
+                                {/* Skor Kecocokan dalam Bentuk Persen */}
+                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-fixed/40 text-on-surface font-label-md text-label-md border border-primary-container/20">
+                                  <span className="material-symbols-outlined text-[16px] text-primary">
+                                    check_circle
+                                  </span>
+                                  Kecocokan: <strong className="font-bold text-primary">{matchPercent}%</strong>
+                                </span>
+                              </div>
+
+                              {/* Lecturer Profile Info */}
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+                                <div className="flex items-center gap-4 min-w-0">
+                                  <LecturerAvatar src={rec.foto_url} name={rec.nama_dosen} size="w-16 h-16" />
+                                  <div className="min-w-0">
+                                    <h3 className="font-title-lg text-title-lg font-bold text-on-surface truncate">
+                                      {rec.nama_dosen}
+                                    </h3>
+                                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                      <span className="inline-block px-2.5 py-0.5 rounded-md bg-surface-container text-on-surface-variant text-[12px] font-medium">
+                                        {rec.bidang_konsentrasi}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* External Academic Links: Hanya Google Scholar */}
+                                <div className="flex items-center gap-2 shrink-0">
+                                  {rec.scholar_url && (
+                                    <a
+                                      href={rec.scholar_url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface text-xs font-semibold transition-colors border border-outline-variant/40"
+                                    >
+                                      <span className="material-symbols-outlined text-[16px] text-primary">
+                                        school
+                                      </span>
+                                      <span>Google Scholar</span>
+                                    </a>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Most Similar Document Card */}
+                              <div className="bg-[#FFF7ED]/70 rounded-xl p-4 border border-[#FDBA74]/30">
+                                <div className="font-label-sm text-[11px] uppercase tracking-wider text-secondary font-bold mb-1 flex items-center gap-1">
+                                  <span className="material-symbols-outlined text-[14px]">format_quote</span>
+                                  Dokumen / Publikasi Paling Mirip:
+                                </div>
+                                <p className="font-body-md text-sm text-on-surface leading-snug italic">
+                                  "{rec.dokumen_paling_mirip}"
+                                </p>
+                              </div>
+                            </article>
+                          );
+                        })
+                      ) : (
+                        <div className="text-center py-8 bg-surface-container-lowest rounded-xl">
+                          <p className="text-on-surface-variant">Tidak ada rekomendasi yang ditemukan.</p>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>

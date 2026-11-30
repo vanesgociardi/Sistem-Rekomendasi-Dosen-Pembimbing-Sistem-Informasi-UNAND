@@ -51,7 +51,7 @@ def health_check():
 @app.route('/api/recommend', methods=['POST'])
 def recommend():
     """
-    Endpoint utama untuk rekomendasi dosen pembimbing.
+    Endpoint utama untuk rekomendasi dosen pembimbing dengan validasi input bertingkat.
     Payload: {"judul": "string", "top": 3 (opsional, default 3)}
     """
     if not request.is_json:
@@ -68,12 +68,6 @@ def recommend():
         }), 400
 
     judul = str(data.get('judul', '')).strip()
-    if not judul:
-        return jsonify({
-            "success": False,
-            "error": "Judul tugas akhir tidak boleh kosong atau hanya berupa spasi."
-        }), 400
-
     top = data.get('top', 3)
     try:
         top = int(top)
@@ -87,17 +81,18 @@ def recommend():
         return jsonify({
             "success": True,
             "judul": result["judul"],
-            "is_out_of_scope": result["is_out_of_scope"],
-            "norm": result["norm"],
-            "batas_cakupan": result["batas_cakupan"],
-            "recommendations": result["recommendations"]
+            "is_valid": result.get("is_valid", True),
+            "error_type": result.get("error_type"),
+            "message": result.get("message"),
+            "detail": result.get("detail"),
+            "suggestion": result.get("suggestion"),
+            "is_out_of_scope": not result.get("is_valid", True),
+            "norm": result.get("norm", 0.0),
+            "max_score": result.get("max_score", 0.0),
+            "batas_cakupan": result.get("batas_cakupan", 0.2218),
+            "recommendations": result.get("recommendations", [])
         }), 200
 
-    except ValueError as ve:
-        return jsonify({
-            "success": False,
-            "error": str(ve)
-        }), 400
     except Exception as e:
         return jsonify({
             "success": False,

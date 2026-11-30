@@ -3,6 +3,7 @@
 model_engine.py
 Engine inferensi Machine Learning untuk Sistem Rekomendasi Dosen Pembimbing TA.
 Memuat artefak model yang sudah di-serialize tanpa melatih ulang saat request HTTP.
+Dilengkapi sistem validasi bertingkat (panjang input, teks acak/gibberish, kosa kata, dan relevansi domain SI).
 """
 
 import os
@@ -34,12 +35,13 @@ class RecommendationEngine:
         self.pemilik = None
         self.judul_corpus = None
         self.dosen_list = None
-        self.batas_cakupan = 0.217
+        self.batas_cakupan = 0.2218
         self.n_top_docs = 5
         self.stem_cache = {}
         self.stop_words = set()
         self.stemmer = None
         self.lecturers_meta = {}
+        self.it_domain_anchors = set()
         self.load_engine()
 
     @classmethod
@@ -63,7 +65,7 @@ class RecommendationEngine:
             self.pemilik = artifacts['pemilik']
             self.judul_corpus = artifacts['judul']
             self.dosen_list = artifacts['dosen_list']
-            self.batas_cakupan = float(artifacts.get('batas_cakupan', 0.217))
+            self.batas_cakupan = float(artifacts.get('batas_cakupan', 0.2218))
             self.n_top_docs = int(artifacts.get('n_top_docs', 5))
             self.stem_cache = artifacts.get('stem_cache', {})
             self.stop_words = artifacts.get('stop_words', set())
@@ -81,6 +83,9 @@ class RecommendationEngine:
                         norm_name = re.sub(r'[^a-z]+', '', item['nama_dosen'].lower())
                         self.lecturers_meta[norm_name] = item
 
+            # Membangun kamus kata kunci domain IT & Sistem Informasi
+            self._build_domain_anchors()
+
             self.is_ready = True
             print(f"[SUCCESS] Model engine berhasil dimuat! Dosen: {len(self.dosen_list)}, Dokumen: {len(self.judul_corpus)}, Batas Cakupan: {self.batas_cakupan:.4f}")
             return True
@@ -88,6 +93,47 @@ class RecommendationEngine:
             print(f"[ERROR] Gagal memuat model engine: {e}")
             self.is_ready = False
             return False
+
+    def _build_domain_anchors(self):
+        """Menghimpun kata kunci domain spesifik Sistem Informasi & Teknologi dari metadata dosen dan kurikulum SI."""
+        anchors = set()
+
+        # Ekstrak kata kunci dari keahlian dosen
+        for meta in self.lecturers_meta.values():
+            for text_field in [meta.get("bidang_konsentrasi", ""), meta.get("kata_kunci", "")]:
+                for phrase in text_field.split(","):
+                    p = phrase.strip().lower()
+                    if p:
+                        for w in re.sub(r'[^a-z0-9]+', ' ', p).split():
+                            if len(w) > 2 and w not in self.stop_words:
+                                anchors.add(w)
+
+        # Himpunan istilah fundamental keilmuan SI / IT / Komputasi
+        core_it_terms = {
+            "sistem", "informasi", "aplikasi", "software", "web", "website", "mobile", "android", "ios",
+            "database", "basis", "data", "mining", "jaringan", "keamanan", "cyber", "security", "ui", "ux",
+            "interface", "antarmuka", "usability", "sus", "tam", "heuristik", "bisnis", "manajemen",
+            "tata", "kelola", "governance", "cobit", "itil", "togaf", "enterprise", "arsitektur", "bpr",
+            "crm", "erp", "scm", "warehouse", "olap", "etl", "machine", "learning", "deep", "neural",
+            "network", "cnn", "rnn", "svm", "naive", "bayes", "means", "knn", "decision", "tree",
+            "random", "forest", "regresi", "klasifikasi", "klaster", "clustering", "prediksi", "peramalan",
+            "spk", "dss", "ahp", "topsis", "saw", "wp", "moora", "promethee", "profile", "matching",
+            "smart", "electre", "gis", "sig", "geografis", "geoinformatika", "spasial", "citra", "nlp",
+            "text", "sentimen", "chatbot", "rekomendasi", "algoritma", "komputasi", "iot", "sensor",
+            "arduino", "raspberry", "cloud", "api", "restful", "framework", "agile", "scrum", "waterfall",
+            "sdlc", "testing", "blackbox", "whitebox", "audit", "rancang", "bangun", "pengembangan",
+            "implementasi", "optimasi", "intelligence", "power", "bi", "tableau", "dashboard", "komputer",
+            "digital", "otomasi", "integrasi", "server", "prototipe", "gamifikasi", "fintech"
+        }
+        anchors.update(core_it_terms)
+
+        # Kata-kata umum akademis yang BUKAN penciri spesifik IT (harus dihindari sebagai satu-satunya penentu)
+        generic_academic_words = {
+            "analisis", "penerapan", "pengaruh", "studi", "evaluasi", "perancangan", "pembuatan",
+            "pengujian", "penelitian", "penggunaan", "komparasi", "hubungan", "tingkat", "faktor",
+            "pada", "terhadap", "dalam", "berbasis", "menggunakan", "kasus"
+        }
+        self.it_domain_anchors = {w for w in anchors if w not in generic_academic_words}
 
     def stem_word(self, word: str) -> str:
         """Stem kata dengan lookup di cache terlebih dahulu."""
@@ -112,38 +158,155 @@ class RecommendationEngine:
         stemmed_words = [self.stem_word(w) for w in words if len(w) > 1]
         return ' '.join(stemmed_words)
 
+    def is_gibberish(self, text: str) -> tuple[bool, str]:
+        """
+        Mendeteksi teks acak / iseng / gibberish:
+        1. Pengulangan karakter identik (> 4 kali berurutan, misal 'aaaaa').
+        2. Kata dengan konsonan berurutan tak wajar (>= 5 konsonan berturut-turut, misal 'asdfgh', 'zxcvbnm').
+        3. Kata panjang (>= 5 huruf) tanpa satu pun huruf vokal (a, e, i, o, u).
+        4. Teks tanpa kata alfabet bermakna (angka atau simbol murni).
+        """
+        raw = text.strip().lower()
+        alpha_clean = re.sub(r'[^a-z\s]+', ' ', raw).strip()
+        words = alpha_clean.split()
+
+        if not words:
+            return True, "Input hanya memuat angka atau simbol tanpa teks bermakna."
+
+        # Cek pengulangan karakter tak wajar
+        if re.search(r'(.)\1{4,}', raw):
+            return True, "Terdeteksi pengulangan karakter yang tidak wajar."
+
+        gibberish_count = 0
+        for w in words:
+            if len(w) >= 5:
+                # 5 konsonan berturut-turut
+                if re.search(r'[bcdfghjklmnpqrstvwxyz]{5,}', w):
+                    gibberish_count += 1
+                # Kata panjang tanpa huruf vokal
+                elif not re.search(r'[aeiou]', w):
+                    gibberish_count += 1
+
+        if gibberish_count > 0 and gibberish_count >= len(words) / 2:
+            return True, "Input terdeteksi sebagai susunan kata acak atau tidak bermakna."
+
+        return False, ""
+
+    def check_domain_anchors(self, text: str) -> list[str]:
+        """Mengecek keberadaan kata kunci jangkar domain Sistem Informasi / IT."""
+        words = re.sub(r'[^a-z0-9]+', ' ', text.lower()).split()
+        matched = []
+        for w in words:
+            # Cek kata asli atau hasil stem
+            if w in self.it_domain_anchors or self.stem_word(w) in self.it_domain_anchors:
+                matched.append(w)
+        return list(dict.fromkeys(matched))
+
     def recommend(self, judul: str, top: int = 3) -> dict:
         """
-        Menghasilkan rekomendasi top-k dosen pembimbing berdasarkan input judul TA.
+        Menghasilkan rekomendasi top-k dosen pembimbing dengan sistem validasi bertingkat:
+        1. Validasi teks kosong / spasi
+        2. Validasi teks acak / gibberish
+        3. Validasi panjang input (< 3 kata atau < 15 karakter)
+        4. Validasi ketersediaan kata kunci bermakna (content words)
+        5. Validasi kosa kata korpus SI (vocabulary overlap)
+        6. Validasi relevansi domain semantik LSA & kemiripan dosen (Out-of-Scope)
         """
         if not self.is_ready:
-            # Coba load ulang jika belum siap
             if not self.load_engine():
                 raise RuntimeError("Model engine belum siap atau gagal dimuat.")
 
-        if not judul or not str(judul).strip():
-            raise ValueError("Judul tugas akhir tidak boleh kosong.")
+        judul_raw = str(judul).strip() if judul else ""
 
-        judul_clean = str(judul).strip()
-        q_prep = self.preprocess(judul_clean)
-
-        # Jika setelah diproses tidak ada kata yang tersisa (out-of-scope total)
-        if not q_prep:
+        # --- VALIDASI 1: Teks Kosong ---
+        if not judul_raw:
             return {
-                "judul": judul_clean,
-                "is_out_of_scope": True,
+                "judul": "",
+                "is_valid": False,
+                "error_type": "EMPTY",
+                "message": "Judul tugas akhir tidak boleh kosong.",
+                "detail": "Harap masukkan draf judul atau ide topik tugas akhir yang ingin diajukan.",
+                "suggestion": "Contoh: 'Rancang Bangun Sistem Informasi Manajemen Aset Berbasis Web'.",
                 "norm": 0.0,
-                "batas_cakupan": self.batas_cakupan,
+                "max_score": 0.0,
+                "batas_cakupan": round(self.batas_cakupan, 4),
                 "recommendations": []
             }
 
-        # Vectorize TF-IDF & SVD Transform
+        # --- VALIDASI 2: Teks Acak / Gibberish ---
+        gibberish, gibberish_reason = self.is_gibberish(judul_raw)
+        if gibberish:
+            return {
+                "judul": judul_raw,
+                "is_valid": False,
+                "error_type": "GIBBERISH",
+                "message": "Input terdeteksi sebagai teks acak atau tidak bermakna.",
+                "detail": gibberish_reason,
+                "suggestion": "Gunakan kata-kata baku bahasa Indonesia atau istilah teknis yang lazim dalam bidang Teknologi Informasi.",
+                "norm": 0.0,
+                "max_score": 0.0,
+                "batas_cakupan": round(self.batas_cakupan, 4),
+                "recommendations": []
+            }
+
+        # --- VALIDASI 3: Input Terlalu Pendek ---
+        words = judul_raw.split()
+        if len(words) < 3 or len(judul_raw) < 15:
+            return {
+                "judul": judul_raw,
+                "is_valid": False,
+                "error_type": "TOO_SHORT",
+                "message": "Draf judul tugas akhir terlalu pendek.",
+                "detail": f"Panjang saat ini: {len(words)} kata ({len(judul_raw)} karakter). Minimal dibutuhkan 3 kata lengkap (15 karakter).",
+                "suggestion": "Masukkan draf judul yang lebih lengkap dengan menyertakan topik, metode, atau objek penelitian (contoh: 'Penerapan Algoritma K-Means untuk Segmentasi Pelanggan').",
+                "norm": 0.0,
+                "max_score": 0.0,
+                "batas_cakupan": round(self.batas_cakupan, 4),
+                "recommendations": []
+            }
+
+        # Preprocessing teks (bersihkan karakter non-huruf, stopword Sastrawi, dan stemming)
+        q_prep = self.preprocess(judul_raw)
+        q_tokens = q_prep.split()
+
+        # --- VALIDASI 4: Kata Bermakna Kurang ---
+        if len(q_tokens) < 2:
+            return {
+                "judul": judul_raw,
+                "is_valid": False,
+                "error_type": "NO_CONTENT_WORDS",
+                "message": "Judul tidak memuat kata kunci topik yang cukup spesifik.",
+                "detail": "Sebagian besar kata dalam judul berupa kata umum atau kata penghubung yang diabaikan oleh model.",
+                "suggestion": "Sertakan istilah spesifik mengenai teknologi, sistem informasi, metode analisis, atau algoritma yang ingin Anda teliti.",
+                "norm": 0.0,
+                "max_score": 0.0,
+                "batas_cakupan": round(self.batas_cakupan, 4),
+                "recommendations": []
+            }
+
+        # --- VALIDASI 5: Kosa Kata Korpus SI ---
+        vocab = self.vectorizer.vocabulary_
+        matched_vocab = [w for w in q_tokens if w in vocab]
+        if len(matched_vocab) == 0:
+            return {
+                "judul": judul_raw,
+                "is_valid": False,
+                "error_type": "UNKNOWN_VOCABULARY",
+                "message": "Kata kunci dalam judul tidak dikenali dalam data penelitian Sistem Informasi.",
+                "detail": "Tidak ada satu pun kata pada judul yang cocok dengan korpus publikasi dan keahlian dosen SI UNAND.",
+                "suggestion": "Pastikan istilah yang digunakan berkaitan dengan rumpun keilmuan Informatika / Sistem Informasi.",
+                "norm": 0.0,
+                "max_score": 0.0,
+                "batas_cakupan": round(self.batas_cakupan, 4),
+                "recommendations": []
+            }
+
+        # Transformasi TF-IDF & LSA SVD
         q_tfidf = self.vectorizer.transform([q_prep])
         q_svd = self.svd.transform(q_tfidf)
         norm = float(np.linalg.norm(q_svd))
-        is_out_of_scope = bool(norm < self.batas_cakupan)
 
-        # Hitung Cosine Similarity terhadap seluruh korpus dokumen LSA
+        # Hitung Cosine Similarity ke seluruh dokumen dosen
         q_norm = normalize(q_svd)
         sim = (q_norm @ self.Z.T)[0]
 
@@ -157,7 +320,33 @@ class RecommendationEngine:
             else:
                 skor[j] = 0.0
 
-        # Ambil top dosen dengan skor tertinggi
+        max_score = float(np.max(skor)) if len(skor) > 0 else 0.0
+
+        # --- VALIDASI 6: Relevansi Domain Semantik (Out-of-Scope) ---
+        it_anchors = self.check_domain_anchors(judul_raw)
+        has_it_anchor = len(it_anchors) > 0
+
+        # Judul dikategorikan Di Luar Cakupan (Out-of-Scope) jika:
+        # a) Tidak memiliki satu pun istilah jangkar IT/SI dan nilai norm LSA di bawah batas cakupan (0.2218).
+        # b) Atau norm LSA sangat rendah (< 0.10), menandakan proyeksi semantik hampir nihil.
+        # c) Atau skor kecocokan tertinggi seluruh dosen sangat kecil (< 0.18 / 18%).
+        is_out_of_scope = (not has_it_anchor and norm < self.batas_cakupan) or (norm < 0.10) or (max_score < 0.18)
+
+        if is_out_of_scope:
+            return {
+                "judul": judul_raw,
+                "is_valid": False,
+                "error_type": "OUT_OF_SCOPE",
+                "message": "Topik judul berada di luar cakupan keilmuan Departemen Sistem Informasi.",
+                "detail": "Judul terdeteksi berfokus pada topik di luar Sistem Informasi (misalnya pertanian/biologi murni, kedokteran klinis, atau hukum) tanpa keterkaitan aspek teknologi atau sistem informasi.",
+                "suggestion": "Silakan tambahkan aspek Sistem Informasi atau Teknologi pada ide Anda (misal: Rancang Bangun Sistem Informasi, Klasifikasi Citra / Data Mining, Sistem Pendukung Keputusan (SPK), atau Audit Tata Kelola TI).",
+                "norm": round(norm, 4),
+                "max_score": round(max_score, 3),
+                "batas_cakupan": round(self.batas_cakupan, 4),
+                "recommendations": []
+            }
+
+        # --- STATUS VALID: Ambil Top-k Dosen ---
         sorted_indices = np.argsort(-skor)[:top]
         recommendations = []
 
@@ -192,10 +381,16 @@ class RecommendationEngine:
                 "nidn": meta.get("nidn", "")
             })
 
+        anchor_str = ", ".join(it_anchors[:3]) if it_anchors else "Sistem Informasi"
         return {
-            "judul": judul_clean,
-            "is_out_of_scope": is_out_of_scope,
+            "judul": judul_raw,
+            "is_valid": True,
+            "error_type": None,
+            "message": "Judul valid dan sesuai dengan bidang Sistem Informasi.",
+            "detail": f"Terdeteksi kata kunci domain relevan ({anchor_str}) dengan tingkat keyakinan model yang memadai.",
+            "suggestion": "Silakan tinjau rekomendasi dosen pembimbing serta riwayat penelitian yang berkaitan di bawah ini.",
             "norm": round(norm, 4),
+            "max_score": round(max_score, 3),
             "batas_cakupan": round(self.batas_cakupan, 4),
             "recommendations": recommendations
         }
