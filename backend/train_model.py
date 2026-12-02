@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """
 train_model.py
-Script untuk melatih model rekomendasi dosen pembimbing berbasis TF-IDF + TruncatedSVD (LSA),
-menghitung batas cakupan (out-of-scope), dan mengekspor seluruh artefak ke file joblib.
+Script untuk melatih model rekomendasi dosen pembimbing berbasis TF-IDF + TruncatedSVD (LSA)
+sesuai Rekomendasi_Dosen_Pembimbing_v3.ipynb:
+- Skema teks: judul*3 + keywords + abstrak (tanpa dokumen keahlian tambahan, keahlian=False)
+- Stemming Sastrawi + Stopword Sastrawi & Inggris
+- TF-IDF (sublinear_tf=True, ngram_range=(1, 2), min_df=2) + TruncatedSVD (k=75, arpack)
+- Koreksi bias jumlah dokumen berbasis permutasi (B_PERM=300, ALPHA=0.25)
+- Perhitungan batas cakupan (persentil ke-5 data validasi)
 """
 
 import os
 import re
-import json
 import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer, ENGLISH_STOP_WORDS
@@ -21,7 +25,7 @@ try:
 except ImportError:
     raise ImportError("Pastikan PySastrawi terinstall via: pip install PySastrawi")
 
-# Konfigurasi Path
+# Konfigurasi Path & Hyperparameter v3
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.abspath(os.path.join(BASE_DIR, '..'))
 DATA_DIR = os.path.join(PROJECT_ROOT, 'data')
@@ -29,76 +33,57 @@ DATA_DIR = os.path.join(PROJECT_ROOT, 'data')
 SEED = 42
 K_TOPICS = 75
 N_TOP_DOCS = 5
+B_PERM = 300
+ALPHA = 0.25
+PERM_SEED_OFFSET = 1000
 
-print("[1/5] Memuat dataset...")
-prep_path = os.path.join(DATA_DIR, 'dataset_preprocessed.csv')
-prep_bidang_path = os.path.join(DATA_DIR, 'dataset_bidang_konsentrasi_preprocessed.csv')
+print("[1/5] Memuat dataset mentah (v3 pipeline)...")
 clean_path = os.path.join(DATA_DIR, 'dataset_clean-2.csv')
 bidang_path = os.path.join(DATA_DIR, 'dataset_bidang_konsentrasi_dosen.csv')
+ta_path = os.path.join(DATA_DIR, 'tugas_akhir_mentah.csv')
 
-# Stopwords & Stemmer
+if not os.path.exists(clean_path) or not os.path.exists(bidang_path):
+    raise FileNotFoundError("File dataset_clean-2.csv dan dataset_bidang_konsentrasi_dosen.csv wajib ada di folder data/.")
+
+clean = pd.read_csv(clean_path)
+bidang = pd.read_csv(bidang_path)
+bidang['Nama Dosen'] = bidang['Nama Dosen'].str.replace('M.Eng. Ph.D.', 'M.Eng., Ph.D.', regex=False)
+DOSEN = bidang['Nama Dosen'].tolist()
+
+# Stopwords & Stemmer (sama persis dengan notebook v3)
 STOP = set(StopWordRemoverFactory().get_stop_words()) | set(ENGLISH_STOP_WORDS)
 _stemmer = StemmerFactory().create_stemmer()
 _cache = {}
+
 
 def stem_word(w):
     if w not in _cache:
         _cache[w] = _stemmer.stem(w)
     return _cache[w]
 
+
 def praproses_teks(teks, pakai_stem=True):
     if pd.isna(teks):
         return ''
-    teks = re.sub(r'\\ensuremath|\\[a-zA-Z]+', ' ', str(teks).lower())
+    teks = re.sub(r'\\ensuremath|\\[a-z]+', ' ', str(teks).lower())
     teks = re.sub(r'[^a-z]+', ' ', teks)
     kata = [w for w in teks.split() if len(w) > 1 and w not in STOP]
     if pakai_stem:
-        kata = [stem_word(w) for w in kata if len(w) > 1]
+        kata = [w for w in map(stem_word, kata) if len(w) > 1]
     return ' '.join(kata)
 
-if os.path.exists(prep_path) and os.path.exists(prep_bidang_path):
-    print("Menggunakan dataset preprocessed teroptimasi untuk kecepatan maksimal...")
-    df_main = pd.read_csv(prep_path)
-    df_bidang = pd.read_csv(prep_bidang_path)
-    df_bidang['Nama Dosen'] = df_bidang['Nama Dosen'].str.replace('M.Eng. Ph.D.', 'M.Eng., Ph.D.', regex=False)
-    DOSEN = df_bidang['Nama Dosen'].tolist()
 
-    dokumen_teks = df_main['combined_text'].fillna('').tolist()
-    keahlian_teks = df_bidang['clean_kata_kunci'].fillna('').tolist()
+print("[2/5] Melakukan praproses teks (judul*3 + keywords + abstrak, keahlian=False)...")
+t_clean = pd.DataFrame({
+    'T': clean['judul'].map(lambda s: praproses_teks(s, True)),
+    'K': clean['keywords'].map(lambda s: praproses_teks(s, True)),
+    'A': clean['abstrak'].map(lambda s: praproses_teks(s, True))
+})
 
-    dokumen_teks = dokumen_teks + keahlian_teks
-    pemilik = np.append(df_main['nama_dosen'].values, DOSEN)
-    judul_asli = np.append(df_main['judul'].values, ['(Bidang Keahlian Dosen)'] * len(DOSEN))
-
-    # Pre-populate stem cache from vocabulary
-    print("[2/5] Membangun cache kamus kata...")
-    for text in df_main['judul'].dropna().tolist()[:200]:
-        words = [w for w in re.sub(r'[^a-z]+', ' ', text.lower()).split() if len(w) > 1 and w not in STOP]
-        for w in words[:15]:
-            stem_word(w)
-
-else:
-    print("Memproses dari data mentah clean & bidang...")
-    clean = pd.read_csv(clean_path)
-    bidang = pd.read_csv(bidang_path)
-    bidang['Nama Dosen'] = bidang['Nama Dosen'].str.replace('M.Eng. Ph.D.', 'M.Eng., Ph.D.', regex=False)
-    DOSEN = bidang['Nama Dosen'].tolist()
-
-    def susun_teks(t):
-        return t['T'] + ' ' + t['T'] + ' ' + t['T'] + ' ' + t['K'] + ' ' + t['A']
-
-    t_clean = pd.DataFrame({
-        'T': clean['judul'].map(lambda s: praproses_teks(s, True)),
-        'K': clean['keywords'].map(lambda s: praproses_teks(s, True)),
-        'A': clean['abstrak'].map(lambda s: praproses_teks(s, True))
-    })
-
-    dokumen_teks = susun_teks(t_clean).tolist()
-    keahlian_teks = [praproses_teks(s, True) for s in bidang['Kata Kunci']]
-
-    dokumen_teks = dokumen_teks + keahlian_teks
-    pemilik = np.append(clean['nama_dosen'].values, DOSEN)
-    judul_asli = np.append(clean['judul'].values, ['(Bidang Keahlian Dosen)'] * len(DOSEN))
+# Skema terpilih v3: judul+keywords+abstrak dengan keahlian=False (tanpa dokumen bidang keahlian)
+dokumen_teks = (t_clean['T'] + ' ' + t_clean['T'] + ' ' + t_clean['T'] + ' ' + t_clean['K'] + ' ' + t_clean['A']).tolist()
+pemilik = clean['nama_dosen'].values
+judul_asli = clean['judul'].values
 
 print(f"Total dosen: {len(DOSEN)}")
 print(f"Total dokumen yang diindeks: {len(dokumen_teks)}")
@@ -116,14 +101,14 @@ Z = normalize(Z_unnorm)
 print(f"Ukuran kosa kata (vocabulary): {len(vec.vocabulary_)}")
 print(f"Bentuk matriks Z ternormalisasi: {Z.shape}")
 
-# Menghitung Batas Cakupan (Out-of-scope)
-print("[4/5] Mengonfigurasi batas cakupan validasi...")
-ta_path = os.path.join(DATA_DIR, 'tugas_akhir_mentah.csv')
-BATAS_CAKUPAN = 0.2170
+# Menghitung Batas Cakupan (Out-of-scope) dari data validasi
+print("[4/5] Menghitung batas cakupan validasi & konfigurasi koreksi bias...")
+BATAS_CAKUPAN = 0.2174
 
 if os.path.exists(ta_path):
     try:
         ta = pd.read_csv(ta_path, usecols=['Judul Tugas Akhir', 'Tahun', 'Dosen Pembimbing 1', 'Dosen Pembimbing 2'])
+
         def rapikan(s):
             return re.sub(r'[^a-z0-9]+', ' ', str(s).lower()).strip()
 
@@ -145,7 +130,8 @@ if os.path.exists(ta_path):
         ta['relevan'] = [sorted({d for d in (petakan(a), petakan(b)) if d})
                          for a, b in zip(ta['Dosen Pembimbing 1'], ta['Dosen Pembimbing 2'])]
 
-        himpunan = [set(rapikan(u).split()) for u in df_main['judul'].unique() if rapikan(u)]
+        himpunan = [h for h in (set(rapikan(u).split()) for u in clean['judul'].unique()) if h]
+
         def jaccard_max(q):
             a = set(q.split())
             return max(len(a & h) / len(a | h) for h in himpunan) if a else 0
@@ -163,12 +149,10 @@ if os.path.exists(ta_path):
         BATAS_CAKUPAN = float(np.percentile(val_norms, 5))
         print(f"Batas Cakupan Dihitung (Persentil 5 Validasi): {BATAS_CAKUPAN:.4f}")
     except Exception as e:
-        print(f"Perhitungan batas otomatis dilewati ({e}), menggunakan nilai acuan 0.2170")
-        BATAS_CAKUPAN = 0.2170
-else:
-    BATAS_CAKUPAN = 0.2170
+        print(f"Perhitungan batas otomatis dilewati ({e}), menggunakan nilai acuan 0.2174")
+        BATAS_CAKUPAN = 0.2174
 
-print(f"Batas Cakupan Final: {BATAS_CAKUPAN:.4f}")
+print(f"Batas Cakupan Final: {BATAS_CAKUPAN:.4f} | Alpha Koreksi Bias: {ALPHA} (B_PERM={B_PERM})")
 
 # Simpan Artefak Model
 print("[5/5] Menyimpan artefak model ke model_artifacts.joblib...")
@@ -182,11 +166,15 @@ model_artifacts = {
     'batas_cakupan': BATAS_CAKUPAN,
     'n_top_docs': N_TOP_DOCS,
     'k_topics': K_TOPICS,
+    'alpha': ALPHA,
+    'b_perm': B_PERM,
+    'perm_seed_offset': PERM_SEED_OFFSET,
     'stem_cache': _cache,
-    'stop_words': STOP
+    'stop_words': STOP,
+    'model_version': 'v3'
 }
 
 output_model_path = os.path.join(BASE_DIR, 'model_artifacts.joblib')
 joblib.dump(model_artifacts, output_model_path, compress=3)
 print(f"Artefak model berhasil disimpan di: {output_model_path} ({os.path.getsize(output_model_path) / (1024*1024):.2f} MB)")
-print("Training selesai & sukses!")
+print("Training model v3 selesai & sukses!")

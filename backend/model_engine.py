@@ -35,8 +35,12 @@ class RecommendationEngine:
         self.pemilik = None
         self.judul_corpus = None
         self.dosen_list = None
-        self.batas_cakupan = 0.2218
+        self.batas_cakupan = 0.2174
         self.n_top_docs = 5
+        self.alpha = 0.25
+        self.b_perm = 300
+        self.perm_seed_offset = 1000
+        self.perm_by_dosen = []
         self.stem_cache = {}
         self.stop_words = set()
         self.stemmer = None
@@ -65,8 +69,11 @@ class RecommendationEngine:
             self.pemilik = artifacts['pemilik']
             self.judul_corpus = artifacts['judul']
             self.dosen_list = artifacts['dosen_list']
-            self.batas_cakupan = float(artifacts.get('batas_cakupan', 0.2218))
+            self.batas_cakupan = float(artifacts.get('batas_cakupan', 0.2174))
             self.n_top_docs = int(artifacts.get('n_top_docs', 5))
+            self.alpha = float(artifacts.get('alpha', 0.25))
+            self.b_perm = int(artifacts.get('b_perm', 300))
+            self.perm_seed_offset = int(artifacts.get('perm_seed_offset', 1000))
             self.stem_cache = artifacts.get('stem_cache', {})
             self.stop_words = artifacts.get('stop_words', set())
 
@@ -86,13 +93,56 @@ class RecommendationEngine:
             # Membangun kamus kata kunci domain IT & Sistem Informasi
             self._build_domain_anchors()
 
+            # Prekomputasi indeks permutasi untuk koreksi bias jumlah dokumen (v3)
+            self._build_permutation_index()
+
             self.is_ready = True
-            print(f"[SUCCESS] Model engine berhasil dimuat! Dosen: {len(self.dosen_list)}, Dokumen: {len(self.judul_corpus)}, Batas Cakupan: {self.batas_cakupan:.4f}")
+            print(
+                f"[SUCCESS] Model engine v3 berhasil dimuat! Dosen: {len(self.dosen_list)}, "
+                f"Dokumen: {len(self.judul_corpus)}, Batas Cakupan: {self.batas_cakupan:.4f}, "
+                f"Alpha Bias: {self.alpha} (B_PERM={self.b_perm})"
+            )
             return True
         except Exception as e:
             print(f"[ERROR] Gagal memuat model engine: {e}")
             self.is_ready = False
             return False
+
+    def _build_permutation_index(self):
+        """
+        Prekomputasi indeks permutasi label dosen untuk menghitung skor null (bias jumlah dokumen)
+        secara cepat (~3 ms per request) dan deterministik sesuai notebook v3.
+        """
+        if self.alpha <= 0 or self.b_perm <= 0 or self.pemilik is None or self.dosen_list is None:
+            self.perm_by_dosen = []
+            return
+
+        counts = [int((self.pemilik == d).sum()) for d in self.dosen_list]
+        perm_by_dosen = [np.zeros((self.b_perm, c), dtype=np.int32) for c in counts]
+        for b in range(self.b_perm):
+            pem = np.random.RandomState(self.perm_seed_offset + b).permutation(self.pemilik)
+            for j, d in enumerate(self.dosen_list):
+                if counts[j] > 0:
+                    perm_by_dosen[j][b] = np.where(pem == d)[0]
+        self.perm_by_dosen = perm_by_dosen
+
+    def compute_null_score(self, sim: np.ndarray) -> np.ndarray:
+        """Menghitung rata-rata skor null (mu_0) dari B_PERM permutasi label dosen."""
+        if not self.perm_by_dosen:
+            return np.zeros(len(self.dosen_list))
+
+        null_scores = np.zeros(len(self.dosen_list))
+        for j, perm_idx in enumerate(self.perm_by_dosen):
+            if perm_idx.shape[1] == 0:
+                continue
+            vals = sim[perm_idx]  # shape: (b_perm, count_j)
+            k = min(self.n_top_docs, vals.shape[1])
+            if k == vals.shape[1]:
+                null_scores[j] = vals.mean()
+            else:
+                top_k = -np.partition(-vals, k - 1, axis=1)[:, :k]
+                null_scores[j] = top_k.mean()
+        return null_scores
 
     def _build_domain_anchors(self):
         """Menghimpun kata kunci domain spesifik Sistem Informasi & Teknologi dari metadata dosen dan kurikulum SI."""
@@ -412,13 +462,16 @@ class RecommendationEngine:
                 "recommendations": []
             }
 
-        # --- STATUS VALID: Ambil Top-k Dosen ---
-        sorted_indices = np.argsort(-skor)[:top]
+        # --- STATUS VALID: Hitung Koreksi Bias & Ambil Top-k Dosen ---
+        null_score = self.compute_null_score(sim)
+        urutan = skor - self.alpha * null_score
+        sorted_indices = np.argsort(-urutan, kind='stable')[:top]
         recommendations = []
 
         for rank, j in enumerate(sorted_indices, start=1):
             nama_dosen = self.dosen_list[j]
             dosen_score = round(float(skor[j]), 3)
+            corrected_score = round(float(urutan[j]), 3)
 
             # Cari dokumen paling mirip milik dosen tersebut
             idx_d = np.where(self.pemilik == nama_dosen)[0]
@@ -437,6 +490,7 @@ class RecommendationEngine:
                 "peringkat": rank,
                 "nama_dosen": nama_dosen,
                 "cosine_score": dosen_score,
+                "corrected_score": corrected_score,
                 "dokumen_paling_mirip": dok_mirip,
                 "bidang_konsentrasi": meta.get("bidang_konsentrasi", "Sistem Informasi"),
                 "foto_url": meta.get("foto_url", ""),
